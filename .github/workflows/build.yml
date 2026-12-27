@@ -1,0 +1,52 @@
+name: Build mod
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Works whether the repo holds the zip, the extracted folder, or the project at its root.
+      - name: Find project
+        id: project
+        shell: bash
+        run: |
+          if [ ! -f settings.gradle ] && [ ! -f ClientUtilityFabric262/settings.gradle ]; then
+            zip=$(ls ClientUtilityFabric262*.zip 2>/dev/null | sort | tail -n 1)
+            if [ -z "$zip" ]; then
+              echo "::error::No project folder or ClientUtilityFabric262*.zip found"
+              exit 1
+            fi
+            unzip -q "$zip"
+          fi
+          if [ -f settings.gradle ]; then dir=.; else dir=ClientUtilityFabric262; fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.1'
+
+      - name: Build
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle build --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client-utility
+          path: |
+            ${{ steps.project.outputs.dir }}/build/libs/*.jar
+            !${{ steps.project.outputs.dir }}/build/libs/*-sources.jar
+          if-no-files-found: error
